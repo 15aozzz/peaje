@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peaje Lurín - Control de Accesos y Auditoría</title>
+    <!-- Fuentes Modernas de Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Plus+Jakarta+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/peaje.css') }}">
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>SISTEMA DE CONTROL DE ACCESOS Y AUDITORÍA</h1>
+        <p>Estación de Control: Peaje Lurín (Garita Nº 3). Detección y registro automático de placas de rodaje.</p>
+    </header>
+
+    <!-- Barra de Estado / Notificación -->
+    {% if mensaje_servidor %}
+        <div class="alert-bar {% if mensaje_tipo == 'success' %}alert-bar-success{% else %}alert-bar-danger{% endif %}">
+            <span>{% if mensaje_tipo == 'success' %}✓{% else %}⚠{% endif %}</span>
+            <strong>{{ mensaje_servidor }}</strong>
+        </div>
+    {% endif %}
+
+    <div class="main-grid">
+        <!-- Columna Izquierda: Captura y Carga -->
+        <div class="col">
+            <div class="card">
+                <div class="card-title">
+                    <span>📷</span> Captura de Cámara IP
+                </div>
+                
+                <form method="POST" enctype="multipart/form-data" action="/">
+                    <div class="upload-area">
+                        <span class="upload-icon">🚗</span>
+                        <div class="upload-text">Presiona para cargar fotografía frontal</div>
+                        <div class="upload-subtext">Formatos permitidos: JPG, PNG (Ej. auto001.jpg)</div>
+                        <input type="file" name="archivo_imagen" class="file-input" accept="image/*" required onchange="this.form.submit()">
+                    </div>
+                </form>
+
+                <br>
+
+                <div class="image-container">
+                    {% if imagen_procesada %}
+                        <img src="data:image/jpeg;base64,{{ imagen_procesada }}" alt="Vista de Cámara IP">
+                    {% else %}
+                        <div style="color: var(--text-secondary); text-align: center; padding: 20px;">
+                            <span style="font-size: 32px; display: block; margin-bottom: 10px;">🕒</span>
+                            Esperando aproximación de vehículo...
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Columna Derecha: Métricas y Decisiones -->
+        <div class="col">
+            <div class="card">
+                <div class="card-title">
+                    <span>⚡</span> Métricas de Auditoría en Tiempo Real
+                </div>
+
+                {% if resultados %}
+                    <div class="result-item">
+                        <span class="result-label">Texto Reconocido</span>
+                        <span class="result-value plate-highlight">{{ resultados.placa }}</span>
+                    </div>
+
+                    <div class="result-item">
+                        <span class="result-label">Nivel de Confianza</span>
+                        <span class="result-value" style="color: {% if resultados.confianza > 50 %}var(--success){% else %}var(--danger){% endif %}">
+                            {{ resultados.confianza }}%
+                        </span>
+                    </div>
+
+                    <div class="confidence-box">
+                        <div class="progress-bar-container">
+                            <div class="progress-bar" style="width: {{ resultados.confianza }}%; background-color: {% if resultados.confianza > 50 %}var(--success){% else %}var(--danger){% endif %};"></div>
+                        </div>
+                    </div>
+
+                    <div class="result-item" style="margin-top: 15px;">
+                        <span class="result-label">Veredicto</span>
+                        <span>
+                            <span class="badge {% if resultados.estado == 'APROBADO' %}badge-success{% else %}badge-danger{% endif %}">
+                                {{ resultados.estado }}
+                            </span>
+                        </span>
+                    </div>
+
+                    <!-- Panel Condicional A: APROBADO (Barrera Levantada) -->
+                    {% if resultados.estado == 'APROBADO' %}
+                        <div style="background-color: var(--success-bg); border: 1px solid rgba(16, 185, 129, 0.2); padding: 15px; border-radius: 12px; margin-top: 20px; text-align: center;">
+                            <span style="font-size: 28px; display: block; margin-bottom: 5px;">🟢</span>
+                            <h4 style="color: #34d399; font-weight: 700;">ACCESO AUTORIZADO</h4>
+                            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Placa guardada y pulso enviado a la barrera.</p>
+                        </div>
+                    {% endif %}
+
+                    <!-- Panel Condicional B: ALERTA (Requiere Registro Manual de Contingencia) -->
+                    {% if resultados.estado == 'ALERTA' %}
+                        <div class="contingency-card">
+                            <div style="display: flex; align-items: center; gap: 8px; color: var(--danger); font-weight: 700;">
+                                <span>🚨</span> CONTROL MANUAL REQUERIDO
+                            </div>
+                            <p style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 6px;">
+                                La fiabilidad es baja (≤50%) o la placa está obstruida. Por favor, verifique y registre manualmente.
+                            </p>
+
+                            <form method="POST" action="/registro_manual">
+                                <input type="hidden" name="nombre_imagen" value="{{ resultados.nombre_imagen }}">
+                                <div class="form-group">
+                                    <label class="form-label">Placa Confirmada por Operador</label>
+                                    <input type="text" name="placa_manual" class="form-control" value="{{ resultados.placa }}" placeholder="ABC-123" required>
+                                </div>
+                                <button type="submit" class="btn btn-success">✓ Registrar Placa y Abrir Barrera</button>
+                            </form>
+                        </div>
+                    {% endif %}
+
+                {% else %}
+                    <div style="text-align: center; padding: 40px 10px; color: var(--text-secondary);">
+                        <span style="font-size: 40px; display: block; margin-bottom: 12px;">📊</span>
+                        Cargue la imagen de un auto para iniciar el análisis automático con EasyOCR y OpenCV.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
